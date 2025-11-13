@@ -22,9 +22,23 @@ ChartJS.register(
 );
 
 // --- Types & Constants ---
-interface DeviceState { deviceId: string; is_powered_on: boolean; is_temp_enabled: boolean; is_humidity_enabled: boolean; }
-interface TelemetryData { deviceId: string; timestamp: number; temperature?: number; humidity?: number; }
-interface HistoricalDataPoint { _time: string; temperature?: number; humidity?: number; }
+interface DeviceState {
+    deviceId: string;
+    is_powered_on: boolean;
+    is_temp_enabled: boolean;
+    is_humidity_enabled: boolean;
+}
+interface TelemetryData {
+    deviceId: string;
+    timestamp: number;
+    temperature?: number;
+    humidity?: number;
+}
+interface HistoricalDataPoint {
+    _time: string;
+    temperature?: number;
+    humidity?: number;
+}
 type TimeSeriesData = { x: number; y: number };
 type ChartTimeUnit = 'minute' | 'hour' | 'day';
 
@@ -59,23 +73,34 @@ const getChartOptions = (timeFrameValue: string): ChartOptions<'line'> => {
     else timeUnit = 'day';
 
     return {
-        responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-        scales: { x: { type: 'time', time: { unit: timeUnit, tooltipFormat: 'PPpp' }, min: minTime, max: now }, y: { beginAtZero: false } }
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        scales: {
+            x: { type: 'time', time: { unit: timeUnit, tooltipFormat: 'PPpp' }, min: minTime, max: now },
+            y: { beginAtZero: false }
+        }
     };
 };
 
-// DeviceStatCard Component
+// DeviceStatCard Component with Disabled State
 interface DeviceStatCardProps {
-    label: string; value: number | string; unit: string; isEnabled: boolean; onToggle: () => void; threshold?: { high: number; low: number };
+    label: string;
+    value: number | string;
+    unit: string;
+    isEnabled: boolean;
+    onToggle: () => void;
+    isDisabled: boolean;
+    threshold?: { high: number; low: number };
 }
-const DeviceStatCard: React.FC<DeviceStatCardProps> = ({ label, value, unit, isEnabled, onToggle, threshold }) => {
+const DeviceStatCard: React.FC<DeviceStatCardProps> = ({ label, value, unit, isEnabled, onToggle, isDisabled, threshold }) => {
     let bgColor = 'bg-slate-100';
     if (isEnabled && typeof value === 'number' && threshold) {
         if (value > threshold.high || value < threshold.low) bgColor = 'bg-red-100 border-red-300';
         else bgColor = 'bg-green-100 border-green-300';
     }
     return (
-        <div className={`p-4 rounded-lg border flex items-center justify-between ${bgColor} transition-colors`}>
+        <div className={`p-4 rounded-lg border flex items-center justify-between ${bgColor} transition-colors ${isDisabled ? 'opacity-50' : ''}`}>
             <div>
                 <div className="text-sm text-gray-500">{label}</div>
                 <div className="text-2xl font-bold text-gray-800">
@@ -83,8 +108,8 @@ const DeviceStatCard: React.FC<DeviceStatCardProps> = ({ label, value, unit, isE
                 </div>
             </div>
             <div className="relative inline-block w-10 align-middle select-none">
-                <input type="checkbox" checked={isEnabled} onChange={onToggle} className="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer checked:right-0 right-4 checked:border-green-500 border-gray-300"/>
-                <label onClick={onToggle} className={`toggle-label block overflow-hidden h-6 rounded-full cursor-pointer ${isEnabled ? 'bg-green-500' : 'bg-gray-300'}`}></label>
+                <input type="checkbox" checked={isEnabled} onChange={onToggle} disabled={isDisabled} className="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer disabled:cursor-not-allowed checked:right-0 right-4 checked:border-green-500 border-gray-300"/>
+                <label onClick={!isDisabled ? onToggle : undefined} className={`toggle-label block overflow-hidden h-6 rounded-full ${isDisabled ? 'bg-gray-200 cursor-not-allowed' : 'cursor-pointer'} ${isEnabled ? 'bg-green-500' : 'bg-gray-300'}`}></label>
             </div>
         </div>
     );
@@ -96,10 +121,7 @@ export default function DeviceDetailPage() {
     const router = useRouter();
     const deviceId = params.deviceId as string;
 
-    const [deviceState, setDeviceState] = useState<DeviceState>({
-        deviceId: deviceId, is_powered_on: true, is_temp_enabled: true, is_humidity_enabled: true,
-    });
-    
+    const [deviceState, setDeviceState] = useState<DeviceState | null>(null);
     const [socket, setSocket] = useState<Socket | null>(null);
     const [realtimeData, setRealtimeData] = useState<TelemetryData | null>(null);
     const [tempChartData, setTempChartData] = useState<ChartData<'line'>>({ datasets: [] });
@@ -118,10 +140,9 @@ export default function DeviceDetailPage() {
     };
 
     const handleToggle = (key: keyof DeviceState, command: string) => {
+        if (!deviceState) return;
         const newValue = !deviceState[key];
-        // --- THIS IS THE FIX ---
-        // We know `prev` will always be a DeviceState, so we can update it directly.
-        setDeviceState(prev => ({ ...prev, [key]: newValue }));
+        // Only send the command. The UI will update when the 'device-state-update' event is received.
         sendCommand(command, newValue);
     };
 
@@ -132,7 +153,11 @@ export default function DeviceDetailPage() {
         const newSocket = io();
         setSocket(newSocket);
         
-        const onConnect = () => setIsConnected(true);
+        const onConnect = () => {
+            setIsConnected(true);
+            console.log(`Requesting state for ${deviceId}...`);
+            newSocket.emit('request-device-state', deviceId);
+        };
         const onDisconnect = () => setIsConnected(false);
         const onNewTelemetry = (data: TelemetryData) => {
             if (data.deviceId === deviceId) {
@@ -164,11 +189,11 @@ export default function DeviceDetailPage() {
         newSocket.on('device-state-update', onStateUpdate);
 
         return () => {
+            newSocket.disconnect();
             newSocket.off('connect', onConnect);
             newSocket.off('disconnect', onDisconnect);
             newSocket.off('new-telemetry', onNewTelemetry);
             newSocket.off('device-state-update', onStateUpdate);
-            newSocket.disconnect();
         };
     }, [deviceId]);
 
@@ -200,7 +225,7 @@ export default function DeviceDetailPage() {
                         <div className="flex items-center gap-4 mt-4 md:mt-0">
                             <div className="flex items-center gap-2">
                                 <span className="text-sm font-bold">Device Power</span>
-                                <button onClick={() => handleToggle('is_powered_on', 'set_power')} className={`w-12 h-6 rounded-full transition-colors ${deviceState?.is_powered_on ? 'bg-blue-600' : 'bg-gray-300'}`}>
+                                <button onClick={() => handleToggle('is_powered_on', 'set_power')} disabled={!deviceState} className={`w-12 h-6 rounded-full transition-colors ${deviceState?.is_powered_on ? 'bg-blue-600' : 'bg-gray-300'}`}>
                                     <span className={`block w-4 h-4 m-1 rounded-full bg-white transform transition-transform ${deviceState?.is_powered_on ? 'translate-x-6' : ''}`} />
                                 </button>
                             </div>
@@ -213,22 +238,26 @@ export default function DeviceDetailPage() {
                 </header>
 
                 <DashboardCard title="Real-time Metrics">
-                    {deviceState.is_powered_on ? (
+                    {!deviceState ? (
+                         <div className="text-center p-8 text-gray-500 animate-pulse">Waiting for device state...</div>
+                    ) : deviceState.is_powered_on ? (
                         <div className="space-y-4">
                             <DeviceStatCard 
                                 label="Temperature" 
-                                value={realtimeData?.temperature ?? 'N/A'}
+                                value={realtimeData?.temperature ?? '...'}
                                 unit="°C"
                                 isEnabled={deviceState.is_temp_enabled}
                                 onToggle={() => handleToggle('is_temp_enabled', 'set_temp')}
+                                isDisabled={!deviceState}
                                 threshold={{ high: TEMP_HIGH_THRESHOLD, low: TEMP_LOW_THRESHOLD }}
                             />
                             <DeviceStatCard 
                                 label="Humidity" 
-                                value={realtimeData?.humidity ?? 'N/A'}
+                                value={realtimeData?.humidity ?? '...'}
                                 unit="%"
                                 isEnabled={deviceState.is_humidity_enabled}
                                 onToggle={() => handleToggle('is_humidity_enabled', 'set_humidity')}
+                                isDisabled={!deviceState}
                                 threshold={{ high: HUMIDITY_HIGH_THRESHOLD, low: HUMIDITY_LOW_THRESHOLD }}
                             />
                         </div>
