@@ -1,0 +1,57 @@
+/* next-app/app/globals.css */
+
+@import "tailwindcss";
+
+/* 
+  1. Define all our theme variables.
+  The :root selector defines the default (light) theme.
+*/
+:root {
+  --background: #f1f5f9;      /* slate-100 */
+  --card-background: #ffffff;  /* white */
+  --text-primary: #1e293b;     /* slate-800 */
+  --text-secondary: #64748b;   /* slate-500 */
+  --border-color: #e2e8f0;      /* slate-200 */
+  --button-hover: #e2e8f0;      /* slate-200 */
+  --button-secondary-bg: #f1f5f9;  /* slate-100 */
+  --button-secondary-text: #475569; /* slate-600 */
+}
+
+/* 
+  2. Define the dark theme variables.
+  This block is applied ONLY when the <html> element has the "dark" class.
+*/
+html.dark {
+  --background: #0f172a;      /* slate-900 */
+  --card-background: #1e293b;  /* slate-800 */
+  --text-primary: #f1f5f9;     /* slate-100 */
+  --text-secondary: #94a3b8;   /* slate-400 */
+  --border-color: #334155;      /* slate-700 */
+  --button-hover: #334155;      /* slate-700 */
+  --button-secondary-bg: #334155;  /* slate-700 */
+  --button-secondary-text: #cbd5e1; /* slate-300 */
+}
+
+/*
+  3. Use @theme to create semantic utility classes from our variables.
+  This allows us to use classes like `bg-background` in our JSX.
+*/
+@theme {
+  --color-background: var(--background);
+  --color-card: var(--card-background);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-border: var(--border-color);
+  --color-button-hover: var(--button-hover);
+  --color-button-secondary-bg: var(--button-secondary-bg);
+  --color-button-secondary-text: var(--button-secondary-text);
+}
+
+/* Basic body styles */
+body {
+  background-color: var(--background);
+  color: var(--text-primary);
+  transition-property: color, background-color;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  transition-duration: 150ms;
+}

@@ -1,0 +1,63 @@
+# docker-compose.yml
+version: '3.8'
+
+# docker-compose.yml
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    # Add these two lines:
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+
+  # The InfluxDB Time-Series Database
+  influxdb:
+    image: influxdb:2.7
+    container_name: influxdb
+    ports:
+      - "8086:8086"
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=${INFLUXDB_USER}
+      - DOCKER_INFLUXDB_INIT_PASSWORD=${INFLUXDB_PASSWORD}
+      - DOCKER_INFLUXDB_INIT_ORG=${INFLUXDB_ORG}
+      - DOCKER_INFLUXDB_INIT_BUCKET=${INFLUXDB_BUCKET}
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${INFLUXDB_TOKEN}
+
+  # The Python IoT Device Emulator
+  digital-twin:
+    build: ./digital-twin-emulator
+    container_name: digital-twin
+    depends_on:
+      - mosquitto
+    environment:
+      - MQTT_BROKER=mosquitto
+      - NUM_DEVICES=${NUM_DEVICES}
+
+  # The Next.js Web Application
+  next-app:
+    build: ./next-app
+    container_name: next-app
+    ports:
+      - "3000:3000"
+    depends_on:
+      - mosquitto
+      - influxdb
+    environment:
+      - MQTT_BROKER_URL=mqtt://mosquitto:1883
+      - INFLUX_URL=http://influxdb:8086
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${INFLUXDB_TOKEN}
+      - DOCKER_INFLUXDB_INIT_ORG=${INFLUXDB_ORG}
+      - DOCKER_INFLUXDB_INIT_BUCKET=${INFLUXDB_BUCKET}
+
+volumes:
+  mosquitto_data:
+  mosquitto_log:
+  influxdb_data:

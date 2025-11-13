@@ -1,0 +1,81 @@
+# =========================================================
+# GLOBAL IGNORE SETTINGS
+# =========================================================
+
+# Node dependencies
+node_modules/
+next-app/node_modules/
+
+# Environment files
+#.env
+#.env.* include env for now
+next-app/.env
+next-app/.env.*
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Certificates and keys
+*.pem
+
+# =========================================================
+# NEXT.JS APP IGNORE RULES
+# =========================================================
+
+# Build outputs
+next-app/.next/
+next-app/out/
+next-app/build/
+
+# TypeScript artifacts
+next-app/*.tsbuildinfo
+next-app/next-env.d.ts
+
+# Vercel deployment folder
+next-app/.vercel/
+
+# Coverage / test reports
+next-app/coverage/
+
+# =========================================================
+# PYTHON EMULATOR IGNORE RULES
+# =========================================================
+
+# Python bytecode
+digital-twin-emulator/__pycache__/
+digital-twin-emulator/*.pyc
+digital-twin-emulator/*.pyo
+digital-twin-emulator/*.pyd
+
+# Virtual environments
+digital-twin-emulator/.venv/
+digital-twin-emulator/venv/
+digital-twin-emulator/env/
+
+# =========================================================
+# DOCKER AND OTHER SYSTEM FILES
+# =========================================================
+
+# Docker artifacts
+**/Dockerfile~
+**/docker-compose.override.yml
+**/.docker/
+
+# =========================================================
+# MISCELLANEOUS
+# =========================================================
+
+# Editor and IDE settings
+.vscode/
+.idea/
+*.swp
+*.swo
+*.bak
