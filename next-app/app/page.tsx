@@ -1,5 +1,4 @@
 // next-app/app/page.tsx
-
 "use client";
 
 import { useState, useEffect } from 'react';
@@ -7,79 +6,64 @@ import io, { Socket } from 'socket.io-client';
 import { DeviceList } from '../components/DeviceList';
 import { Device } from '../components/DeviceListItem';
 import { FleetChart } from '../components/FleetChart';
+import { usePersistentDevices } from '../hooks/usePersistentDevices'; // Import our new hook
 
-// We need the full telemetry data to pass down
-interface TelemetryData {
-    deviceId: string;
-    timestamp: number;
-    temperature?: number;
-    humidity?: number;
-}
-// This matches the HistoricalDataPoint type for the buffer
-interface LiveDataPoint {
-    _time: string;
-    temperature?: number;
-    humidity?: number;
-}
+interface TelemetryData { deviceId: string; timestamp: number; temperature?: number; humidity?: number; }
+interface LiveDataPoint { _time: string; temperature?: number; humidity?: number; }
+interface DeviceState { deviceId: string; is_powered_on: boolean; is_temp_enabled: boolean; is_humidity_enabled: boolean; }
 
 export default function Home() {
     const [socket, setSocket] = useState<Socket | null>(null);
-    const [devices, setDevices] = useState<Device[]>([]);
+    const { devices, setDevices } = usePersistentDevices(); // Use the persistence hook
     const [isConnected, setIsConnected] = useState(false);
-    // New state to hold the most recent data point
     const [latestDataPoint, setLatestDataPoint] = useState<LiveDataPoint | null>(null);
 
-    // Effect for Socket connection and device discovery/timestamp updates
     useEffect(() => {
         const newSocket = io();
         setSocket(newSocket);
 
         const onConnect = () => setIsConnected(true);
         const onDisconnect = () => setIsConnected(false);
+        
         const onNewTelemetry = (data: TelemetryData) => {
-            // Update the live data point to pass to the chart component
-            setLatestDataPoint({
-                _time: new Date(data.timestamp * 1000).toISOString(),
-                temperature: data.temperature,
-                humidity: data.humidity
-            });
-
-            setDevices(prevDevices => {
-                const deviceExists = prevDevices.some(d => d.id === data.deviceId);
+            setLatestDataPoint({ _time: new Date(data.timestamp * 1000).toISOString(), temperature: data.temperature, humidity: data.humidity });
+            setDevices(prev => {
+                const deviceExists = prev.some(d => d.id === data.deviceId);
                 if (deviceExists) {
-                    return prevDevices.map(d => 
-                        d.id === data.deviceId ? { ...d, lastSeen: data.timestamp * 1000 } : d
-                    );
-                } else {
-                    return [...prevDevices, {
-                        id: data.deviceId,
-                        power: true,
-                        temp_on: true,
-                        humidity_on: true,
-                        lastSeen: data.timestamp * 1000,
-                    }].sort((a, b) => a.id.localeCompare(b.id));
+                    return prev.map(d => d.id === data.deviceId ? { ...d, lastSeen: data.timestamp * 1000 } : d);
                 }
+                return [...prev, { id: data.deviceId, power: true, temp_on: true, humidity_on: true, lastSeen: data.timestamp * 1000 }].sort((a, b) => a.id.localeCompare(b.id));
+            });
+        };
+
+        const onStateUpdate = (state: DeviceState) => {
+            setDevices(prev => {
+                return prev.map(d => d.id === state.deviceId ? { ...d, power: state.is_powered_on, temp_on: state.is_temp_enabled, humidity_on: state.is_humidity_enabled } : d);
             });
         };
 
         newSocket.on('connect', onConnect);
         newSocket.on('disconnect', onDisconnect);
         newSocket.on('new-telemetry', onNewTelemetry);
+        newSocket.on('device-state-update', onStateUpdate);
 
         return () => {
+            newSocket.disconnect();
             newSocket.off('connect', onConnect);
             newSocket.off('disconnect', onDisconnect);
             newSocket.off('new-telemetry', onNewTelemetry);
-            newSocket.disconnect();
+            newSocket.off('device-state-update', onStateUpdate);
         };
-    }, []);
+    }, [setDevices]);
 
     const handleDeviceStateChange = (deviceId: string, stateUpdate: Partial<Device>) => {
-        setDevices(prev =>
-            prev.map(device =>
-                device.id === deviceId ? { ...device, ...stateUpdate } : device
-            )
-        );
+        setDevices(prev => prev.map(device => device.id === deviceId ? { ...device, ...stateUpdate } : device));
+    };
+
+    const handleDeleteDevice = (deviceId: string) => {
+        if (window.confirm(`Are you sure you want to forget device ${deviceId}? This will remove it from the list.`)) {
+            setDevices(prev => prev.filter(d => d.id !== deviceId));
+        }
     };
 
     return (
@@ -96,11 +80,10 @@ export default function Home() {
                     </div>
                 </header>
 
-                <DeviceList devices={devices} onStateChange={handleDeviceStateChange} />
+                <DeviceList devices={devices} onStateChange={handleDeviceStateChange} onDelete={handleDeleteDevice} />
                 
                 {/* Pass the live data stream as a prop */}
                 <FleetChart liveData={latestDataPoint} />
-
             </div>
         </main>
     );

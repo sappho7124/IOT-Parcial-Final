@@ -7,7 +7,7 @@ const { Server } = require('socket.io');
 const mqtt = require('mqtt');
 const { InfluxDB, Point } = require('@influxdata/influxdb-client');
 
-console.log('--- Server script started (Multi-Device, Native HTTP) ---');
+console.log('--- Server script started (Multi-Device, Native HTTP, Stateful) ---');
 
 const dev = process.env.NODE_ENV !== 'production';
 const app = next({ dev });
@@ -105,34 +105,51 @@ app.prepare().then(() => {
     mqttClient.on('connect', () => {
         console.log('>>> MQTT Client connected successfully! <<<');
         const telemetryTopic = 'iot/device/+/telemetry';
+        const stateTopic = 'iot/device/+/state'; // New topic to subscribe to
+        
         mqttClient.subscribe(telemetryTopic, (err) => {
-            if (err) { console.error('!!! MQTT Subscription error:', err); }
+            if (err) { console.error('!!! Telemetry Subscription error:', err); }
             else { console.log(`>>> Successfully subscribed to ${telemetryTopic} <<<`); }
+        });
+        mqttClient.subscribe(stateTopic, (err) => {
+            if (err) { console.error('!!! State Subscription error:', err); }
+            else { console.log(`>>> Successfully subscribed to ${stateTopic} <<<`); }
         });
     });
 
     mqttClient.on('message', (topic, message) => {
+        const topicParts = topic.split('/');
+        const messageType = topicParts.length > 3 ? topicParts[3] : null; // 'telemetry' or 'state'
+        
         try {
             const data = JSON.parse(message.toString());
-            console.log(`>>> Received MQTT message from ${topic}:`, data);
-            io.emit('new-telemetry', data);
-            
-            const point = new Point('device_metrics').tag('deviceId', data.deviceId);
-            let hasField = false;
-            if (data.temperature != null) {
-                point.floatField('temperature', data.temperature);
-                hasField = true;
+
+            if (messageType === 'telemetry') {
+                console.log(`>>> Received Telemetry from ${topic}:`, data);
+                io.emit('new-telemetry', data);
+                
+                const point = new Point('device_metrics').tag('deviceId', data.deviceId);
+                let hasField = false;
+                if (data.temperature != null) {
+                    point.floatField('temperature', data.temperature);
+                    hasField = true;
+                }
+                if (data.humidity != null) {
+                    point.floatField('humidity', data.humidity);
+                    hasField = true;
+                }
+                if (hasField) {
+                    point.timestamp(new Date(data.timestamp * 1000));
+                    writeApi.writePoint(point);
+                    writeApi.flush().catch(e => { console.error('!!! Error flushing writes to InfluxDB:', e); });
+                }
+            } else if (messageType === 'state') {
+                console.log(`>>> Received State from ${topic}:`, data);
+                io.emit('device-state-update', data); // Emit a new, specific event for state
             }
-            if (data.humidity != null) {
-                point.floatField('humidity', data.humidity);
-                hasField = true;
-            }
-            if (hasField) {
-                point.timestamp(new Date(data.timestamp * 1000));
-                writeApi.writePoint(point);
-                writeApi.flush().catch(e => { console.error('!!! Error flushing writes to InfluxDB:', e); });
-            }
-        } catch (e) { console.error('!!! Error processing MQTT message:', e); }
+        } catch (e) { 
+            console.error(`!!! Error processing message from topic ${topic}:`, e);
+        }
     });
 
     server.listen(port, (err) => {

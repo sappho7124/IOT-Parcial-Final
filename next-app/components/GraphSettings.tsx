@@ -17,7 +17,7 @@ export const GraphSettings: React.FC<GraphSettingsProps> = (props) => {
         Graph Settings
         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" /></svg>
       </summary>
-      <div className="absolute right-0 mt-2 w-72 bg-white rounded-lg shadow-xl p-6 z-10 border">
+      <div className="absolute right-0 mt-2 w-auto bg-white rounded-lg shadow-xl p-6 z-10 border">
         <div className="space-y-6">
           <AggregationControls selected={props.aggregation} onChange={props.onAggregationChange} />
           <div className="flex items-center justify-between pt-4 border-t">
